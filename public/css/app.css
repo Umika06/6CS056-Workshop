@@ -39,6 +39,7 @@ th, td { border: 1px solid #cccccc; padding: 8px; text-align: left; }
 .form-group label { display: block; margin-bottom: 4px; }
 .form-group input[type="text"],
 .form-group input[type="email"],
+.form-group input[type="password"],
 .form-group input[type="date"],
 .form-group input[type="number"],
 .form-group select,
@@ -47,3 +48,10 @@ th, td { border: 1px solid #cccccc; padding: 8px; text-align: left; }
 .error { color: #c5221f; font-size: 14px; margin: 4px 0 0; }
 
 .inline-form { display: inline; }
+
+.nav-btn {
+    background: none; border: 0; color: #ffffff; cursor: pointer;
+    font-size: inherit; margin-left: 20px; padding: 0;
+}
+.nav-btn:hover { text-decoration: underline; }
+.navbar .inline-form { display: inline; }
