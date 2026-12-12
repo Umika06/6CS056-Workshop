@@ -8,10 +8,51 @@ use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
 {
+    /**
+     * Only returns the page. The students are loaded by JavaScript
+     * through data() (Fetch API).
+     */
     public function index()
     {
-        return view('student.list', [
-            'students' => Student::all(),
+        return view('student.list');
+    }
+
+    /**
+     * JSON endpoint used for the first load, searching and pagination.
+     * e.g. /students/data?search=john&page=2
+     */
+    public function data(Request $request)
+    {
+        $perPage = 5;
+
+        $search = trim((string) $request->query('search', ''));
+        $page = max(1, (int) $request->query('page', 1));
+
+        $query = Student::query()
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                });
+            });
+
+        $total = $query->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+
+        // A page past the end (e.g. after deleting the last row) shows the last page.
+        $page = min($page, $lastPage);
+
+        $students = $query
+            ->orderBy('id')
+            ->skip(($page - 1) * $perPage)
+            ->take($perPage)
+            ->get(['id', 'name', 'email', 'phone']);
+
+        return response()->json([
+            'students' => $students,
+            'current_page' => $page,
+            'last_page' => $lastPage,
+            'total' => $total,
         ]);
     }
 
@@ -60,13 +101,13 @@ class StudentController extends Controller
     private function rules(?Student $student = null): array
     {
         return [
-            'name'          => 'required|string|max:255',
-            'email'         => [
+            'name' => 'required|string|max:255',
+            'email' => [
                 'required', 'email', 'max:255',
                 Rule::unique('students')->ignore($student?->id),
             ],
-            'phone'         => 'required|string|max:20',
-            'address'       => 'nullable|string|max:500',
+            'phone' => 'required|string|max:20',
+            'address' => 'nullable|string|max:500',
             'date_of_birth' => 'nullable|date',
         ];
     }

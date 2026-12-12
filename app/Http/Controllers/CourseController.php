@@ -11,11 +11,26 @@ class CourseController extends Controller
 {
     public function index(Request $request)
     {
-        $courses = $request->user()->role === 'admin'
-            ? Course::latest()->get()
-            : $request->user()->courses()->latest()->get();
+        // Admin sees every course; a normal user only their own.
+        return view('course.list', [
+            'courses' => $this->visibleCourses($request)->latest()->get(),
+        ]);
+    }
 
-        return view('course.list', ['courses' => $courses]);
+    /**
+     * Live search (called with Fetch). Uses the same visibility rule as
+     * index(), so a normal user can never find another user's courses.
+     */
+    public function search(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+
+        $courses = $this->visibleCourses($request)
+            ->when($search !== '', fn ($query) => $query->where('name', 'like', "%{$search}%"))
+            ->latest()
+            ->get();
+
+        return response()->json($courses);
     }
 
     public function create()
@@ -25,10 +40,9 @@ class CourseController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate($this->rules());
-
-        // Owner comes from the authenticated user, never from the browser
-        $course = $request->user()->courses()->create($validated);
+        // user_id is never taken from the browser: the relationship sets
+        // it to the currently authenticated user.
+        $course = $request->user()->courses()->create($request->validate($this->rules()));
 
         return redirect()
             ->route('courses.index')
@@ -71,38 +85,28 @@ class CourseController extends Controller
             ->with('success', 'Course deleted successfully!');
     }
 
+    /**
+     * The query every list/search starts from:
+     * admin -> all courses (with the owner's name), user -> only their own.
+     */
+    private function visibleCourses(Request $request)
+    {
+        $user = $request->user();
+
+        return $user->isAdmin()
+            ? Course::with('user:id,name')
+            : $user->courses();
+    }
+
     private function rules(): array
     {
         return [
-            'name'        => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'duration'    => 'required|integer|min:1',
-            'fee'         => 'required|numeric|min:0',
-            'difficulty'  => ['required', Rule::in(['Easy', 'Medium', 'Hard'])],
-            'is_active'   => 'boolean',
+            'name' => 'required|string|max:255',
+            'description' => 'nullable|string|max:1000',
+            'duration' => 'required|integer|min:1|max:520',
+            'fee' => 'required|numeric|min:0|max:99999999.99',
+            'difficulty' => ['required', Rule::in(['Easy', 'Medium', 'Hard'])],
+            'is_active' => 'boolean',
         ];
-    }
-
-    public function search(Request $request)
-    {
-        // TODO:
-        // Extract the search parameter.
-        $search = $request->input('search', '');
-        // TODO:
-        // Build the course query.
-        $query = Course::query();
-        // TODO:
-        // Make sure normal users only search their own courses.
-        // Admin users should be able to search all courses.
-        if ($request->user()->role !== 'admin') {
-            $query->where('user_id', $request->user()->id);
-        }
-        // TODO:
-        // Search for courses whose name contains the supplied search term.
-        $courses = $query->where('name', 'like', '%' . $search . '%')
-                     ->get();
-        // TODO:
-        // Return the matching courses as JSON.
-        return response()->json($courses);
     }
 }
